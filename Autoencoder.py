@@ -66,7 +66,20 @@ class Encoder(
             num_features = 80
         )
 
+        # flatten layer 
+        self.flatten_layer = nn.Flatten()
 
+        # multi layer perceptron
+        self.linear_layer_1 = nn.Linear(
+            in_features = 2940,
+            out_features = 480
+        )
+
+        self.linear_layer_2 = nn.Linear(
+            in_features = 480,
+            out_features = 240
+        )
+        
     # forward method of Encoder for making embedding vector of images
     def forward(
         self,
@@ -90,15 +103,149 @@ class Encoder(
         x = self.max_pooling_layer.forward( x )
         x = F.mish( x )
 
+        x = self.flatten_layer.forward(x)
+
+        x = self.linear_layer_1.forward( x )
+        x = torch.relu(x) + torch.tanh( x )
+
+        x = self.linear_layer_2.forward(x)
+
+        x = F.mish(x) - torch.relu(x) + x 
+
         return x 
     
 
+class Decoder(
+    nn.Module
+):
+    
+    # overwrite init method
+    def __init__(
+        self
+    ):
+        
+        # call base class init
+        super( Decoder , self).__init__()
 
+        # define layers
+
+        # linear layers
+        self.linear_layer_1 = nn.Linear(
+            in_features = 240,
+            out_features = 480
+        )
+
+        self.linear_layer_2 = nn.Linear(
+            in_features = 480,
+            out_features = 2940
+        )
+
+        # deconvolutional layers
+        self.deconvolutional_layer_1 = nn.ConvTranspose2d(
+            in_channels = 60,
+            out_channels = 80,
+            stride = ( 2, 2),
+            kernel_size = ( 4, 4),
+            padding = ( 1, 1 ),
+            dilation = ( 1 , 1)
+        )
+
+        self.deconvolutional_layer_2 = nn.ConvTranspose2d(
+            in_channels = 80,
+            out_channels = 120,
+            stride = ( 2, 2),
+            kernel_size = ( 4, 4),
+            padding = ( 1, 1 ),
+            dilation = ( 1 , 1)
+        )
+
+        self.deconvolutional_layer_3 = nn.ConvTranspose2d(
+            in_channels = 120,
+            out_channels = 1 ,
+            stride = ( 1 , 1),
+            padding = ( 2, 2),
+            kernel_size = ( 5 , 5),
+            dilation = ( 1, 1)
+        )
+
+    
+    def forward(
+        self,
+        input : torch.Tensor
+    ) -> torch.Tensor :
+        
+        # pass
+        x = self.linear_layer_1.forward( input )
+        x = F.mish( x ) - x
+
+        x = self.linear_layer_2.forward( x )
+        x = torch.relu(x) + torch.tanh(x) + x
+
+        # reshape x 
+        x = x.reshape( (x.shape[0], 60 , 7 , 7) )
+
+        # pass through deconvolution
+        x = self.deconvolutional_layer_1.forward(
+            x
+        )
+
+        x = torch.sigmoid(x) + x
+
+        x = self.deconvolutional_layer_2.forward(
+            x
+        )
+
+        x = F.mish(x) + x 
+
+        x = self.deconvolutional_layer_3.forward( x )
+        x = torch.sigmoid( x ) + x
+
+        return x
+
+# implementation of AE
+class Autoencoder(
+    nn.Module
+):
+    
+    def __init__(
+        self
+    ):
+        
+        super( Autoencoder , self).__init__()
+
+        self.encoder = Encoder()
+        self.decoder = Decoder()
+
+    def forward(
+        self,
+        input : torch.Tensor
+    ) -> torch.Tensor:
+        
+        emb_vector = self.encoder.forward( input )
+        recon = self.decoder.forward( emb_vector )
+
+        return recon
+    
+    def encode(
+        self,
+        input : torch.Tensor
+    ) -> torch.Tensor :
+        
+        return self.encoder.forward( input)
+    
+    def decode(
+        self,
+        input : torch.Tensor
+    ) -> torch.Tensor :
+        
+        return self.decoder.forward( input )
+    
+    
 if __name__ == "__main__":
 
-    e = Encoder()
+    d = Decoder()
     data = torch.randn(
-        size = ( 1 , 1 , 28 , 28)
+        size = ( 1 , 240)
     )
 
-    print( summary(e)  )
+    print( d.forward(data).shape )
